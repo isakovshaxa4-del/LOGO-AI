@@ -28,34 +28,30 @@ jobs:
           mkdir -p project
           unzip -q LOGO-AI-Android-source-fixed.zip -d project
 
-      - name: Find project and build APK
+      - name: Build APK
         run: |
           SETTINGS=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
-
           if [ -z "$SETTINGS" ]; then
-            echo "ERROR: Gradle settings file not found"
-            find project -maxdepth 4 -type f
+            echo "Gradle settings file not found"
             exit 1
           fi
 
           PROJECT_DIR=$(dirname "$SETTINGS")
 
-          echo "Project directory: $PROJECT_DIR"
+          cat > /tmp/fix.gradle <<'EOF'
+          allprojects {
+              tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+                  sourceCompatibility = '17'
+                  targetCompatibility = '17'
+              }
+          }
+          EOF
 
-          /tmp/gradle-8.9/bin/gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
-
-          APK_PATH=$(find "$PROJECT_DIR" -type f -path '*/build/outputs/apk/*/*.apk' -print -quit)
-
-          if [ -z "$APK_PATH" ]; then
-            echo "ERROR: APK file not found"
-            exit 1
-          fi
-
-          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          /tmp/gradle-8.9/bin/gradle -I /tmp/fix.gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: LOGO-AI-APK
-          path: ${{ env.APK_PATH }}
+          path: project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
